@@ -7,6 +7,7 @@ import RichEditor from '~/components/RichEditor.astro';
 import { Icon } from 'astro-icon/components';
 import { isAdmin, adminRedirect } from '~/lib/admin';
 import { getDb, getUploads } from '~/lib/auth';
+import { sanitizeArticleHtml } from '~/lib/sanitize';
 import { createMagazine, updateMagazine, getMagazineById } from '~/lib/magazines';
 
 if (!(await isAdmin(Astro))) return Astro.redirect(adminRedirect(Astro));
@@ -34,7 +35,8 @@ if (Astro.request.method === 'POST' && db) {
   const fd = await Astro.request.formData();
   const issue = Number(fd.get('issue') ?? 0);
   const title = String(fd.get('title') ?? '').trim();
-  const description = String(fd.get('description') ?? '').trim();
+  // Rendered with set:html on /magazines, so it gets the same sanitiser as articles.
+  const description = sanitizeArticleHtml(String(fd.get('description') ?? '').trim()).trim();
   const publishedDate = String(fd.get('published_date') ?? '').trim();
   const pdfFile = fd.get('pdf');
   const coverFile = fd.get('cover');

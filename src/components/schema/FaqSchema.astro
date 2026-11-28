@@ -1,4 +1,5 @@
 ---
+import { jsonLd } from '~/utils/json-ld';
 export interface FaqItem {
   question: string;
   answer: string;
@@ -24,4 +25,4 @@ const schema = {
 };
 ---
 
-<script type="application/ld+json" set:html={JSON.stringify(schema)} />
+<script type="application/ld+json" set:html={jsonLd(schema)} />

@@ -108,6 +108,17 @@ function legacyRedirect(url: URL): string | null {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  // Plain-HTTP requests reached the Worker and were served as-is (Cloudflare's
+  // "Always Use HTTPS" was off), so a visit on http:// — including the login
+  // form — travelled unencrypted, and HSTS (which browsers ignore over http)
+  // never took effect. Upgrade here too, so this holds whatever the zone
+  // setting is.
+  if (context.url.protocol === 'http:' && context.url.hostname.endsWith('changingireland.ie')) {
+    const secure = new URL(context.url);
+    secure.protocol = 'https:';
+    return withSecurityHeaders(context.redirect(secure.toString(), 301));
+  }
+
   const redirectTo = legacyRedirect(context.url);
   if (redirectTo) return withSecurityHeaders(context.redirect(redirectTo, 301));
 
@@ -116,7 +127,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Dev-only auth bypass: /admin opens without logging in. import.meta.env.DEV
   // is false in production builds, so this never ships. Add ?nobypass=1 to any
   // URL to see the real logged-out experience locally.
-  if (import.meta.env.DEV && !context.url.searchParams.has('nobypass')) {
+  // Belt and braces: even if a build ever ships with DEV=true (e.g. a stray
+  // NODE_ENV=development), the bypass still only answers on a local hostname.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(context.url.hostname);
+  if (import.meta.env.DEV && local && !context.url.searchParams.has('nobypass')) {
     context.locals.user = {
       id: 0,
       email: 'dev@changingireland.ie',

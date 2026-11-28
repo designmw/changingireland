@@ -1,4 +1,5 @@
 ---
+import { jsonLd } from '~/utils/json-ld';
 import { business } from '~/config/business';
 
 export interface Props {
@@ -31,4 +32,4 @@ const schema = {
 };
 ---
 
-<script type="application/ld+json" set:html={JSON.stringify(schema)} />
+<script type="application/ld+json" set:html={jsonLd(schema)} />

@@ -1,0 +1,278 @@
+---
+/**
+ * Admin bar, WordPress-style. Pinned to the top of every page (public and
+ * /admin) for a signed-in editor/admin; public visitors never get it. Pages are
+ * all server-rendered with no shared cache, so per-user markup is safe here.
+ *
+ * A page can offer a context link ("Edit this article") by setting
+ * `Astro.locals.adminEdit = { href, label }` in its frontmatter — page
+ * frontmatter runs before the layout renders, so it is visible here.
+ *
+ * Also hosts the browser half of idle sign-out (see IDLE_MINUTES in
+ * ~/lib/auth): activity is shared across tabs via localStorage, the server is
+ * pinged while the editor is active, a warning shows 5 minutes before the
+ * deadline, and the tab POSTs to /api/logout?reason=idle when it passes.
+ *
+ * In `astro dev` the auth bypass makes it always show; add ?nobypass=1 to hide.
+ */
+import { Icon } from 'astro-icon/components';
+import { isAdmin, isEditor } from '~/lib/admin';
+import { IDLE_MINUTES } from '~/lib/auth';
+
+const user = Astro.locals.user;
+const path = Astro.url.pathname;
+const inAdmin = path.startsWith('/admin');
+
+let show = false;
+let admin = false;
+if (user && !path.startsWith('/login')) {
+  try {
+    show = await isEditor(Astro);
+    admin = show && (await isAdmin(Astro));
+  } catch {
+    show = false;
+  }
+}
+
+const edit = Astro.locals.adminEdit;
+const name = user ? user.first_name || user.username : '';
+
+const links = [
+  { label: 'Articles', href: '/admin/news', icon: 'tabler:news' },
+  // Everything below Articles is admin-only (editors would just be bounced).
+  ...(admin
+    ? [
+        { label: 'Magazines', href: '/admin/magazines', icon: 'tabler:book-2' },
+        { label: 'Ads', href: '/admin/ads', icon: 'tabler:ad-2' },
+        { label: 'Homepage', href: '/admin/settings', icon: 'tabler:layout-grid' },
+        { label: 'Contributors', href: '/admin/users', icon: 'tabler:users' },
+      ]
+    : []),
+];
+
+const item =
+  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-white/85 hover:text-white hover:bg-white/10 transition-colors';
+---
+
+{
+  show && (
+    <div
+      id="admin-bar"
+      role="region"
+      aria-label="Admin controls"
+      data-idle-minutes={IDLE_MINUTES}
+      class="sticky top-0 z-50 h-10 bg-gray-900 text-white text-sm print:hidden"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 h-10 overflow-x-auto whitespace-nowrap">
+        <a href="/admin" class={`${item} font-semibold text-white`}>
+          <Icon name="tabler:settings" class="h-4 w-4" />
+          <span>Admin</span>
+        </a>
+
+        {inAdmin && (
+          <a href="/" class={item}>
+            <Icon name="tabler:home" class="h-4 w-4" />
+            <span>View site</span>
+          </a>
+        )}
+
+        <span class="mx-1 h-5 w-px bg-white/20" aria-hidden="true" />
+
+        {edit && (
+          <a href={edit.href} class={`${item} bg-primary/90 hover:bg-primary text-white`}>
+            <Icon name="tabler:pencil" class="h-4 w-4" />
+            <span>{edit.label}</span>
+          </a>
+        )}
+
+        <a href="/admin/news/edit" class={item}>
+          <Icon name="tabler:plus" class="h-4 w-4" />
+          <span>New article</span>
+        </a>
+
+        <nav aria-label="Admin sections" class="hidden md:flex items-center gap-1">
+          {links.map((l) => (
+            <a href={l.href} class={item}>
+              <Icon name={l.icon} class="h-4 w-4" />
+              <span>{l.label}</span>
+            </a>
+          ))}
+        </nav>
+
+        <div class="ml-auto flex items-center gap-1 pl-2">
+          <span class="hidden sm:inline text-white/60 px-2">Signed in as {name}</span>
+          {/* POST, not a link: see src/pages/api/logout.ts */}
+          <form method="post" action="/api/logout" data-astro-reload class="contents">
+            <button type="submit" class={item}>
+              <Icon name="tabler:logout" class="h-4 w-4" />
+              <span>Log out</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+{
+  show && (
+    /* Outside #admin-bar: the bar's sticky z-50 would otherwise cap this
+       below the cookie banner. */
+    <div
+      id="admin-idle-warning"
+      role="alertdialog"
+      aria-live="assertive"
+      aria-labelledby="admin-idle-title"
+      hidden
+      class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-[70] rounded-xl bg-white text-default shadow-2xl ring-1 ring-black/10 p-5 whitespace-normal"
+    >
+      <p id="admin-idle-title" class="font-semibold text-heading">
+        Still there?
+      </p>
+      <p class="mt-1 text-sm text-muted">
+        You'll be signed out in <span data-idle-countdown>5:00</span> because you've been inactive. Unsaved changes will
+        be lost.
+      </p>
+      <div class="mt-4 flex gap-2">
+        <button
+          type="button"
+          data-idle-stay
+          class="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90"
+        >
+          Stay signed in
+        </button>
+        <form method="post" action="/api/logout" data-astro-reload>
+          <button
+            type="submit"
+            class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold text-muted hover:text-default"
+          >
+            Log out now
+          </button>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+<style is:global>
+  /* Keep the site's sticky header below the pinned admin bar. */
+  :root:has(#admin-bar) [data-aw-sticky-header] {
+    top: 2.5rem;
+  }
+</style>
+
+<script>
+  // Runs once per browser tab; ClientRouter navigations keep the timers alive
+  // and the checks below re-read whether the bar (i.e. a session) is present.
+  const KEY = 'ci-last-activity';
+  const WARN_BEFORE_MS = 5 * 60_000;
+  const PING_EVERY_MS = 5 * 60_000;
+
+  const w = window as Window & { __ciIdle?: boolean };
+  if (!w.__ciIdle) {
+    w.__ciIdle = true;
+
+    let lastActivity = Date.now();
+    let lastPing = Date.now();
+    let leaving = false;
+
+    const bar = () => document.getElementById('admin-bar');
+    const idleMs = () => Number(bar()?.dataset.idleMinutes ?? 60) * 60_000;
+
+    const readShared = () => {
+      try {
+        return Number(localStorage.getItem(KEY)) || 0;
+      } catch {
+        return 0;
+      }
+    };
+    const writeShared = (t: number) => {
+      try {
+        localStorage.setItem(KEY, String(t));
+      } catch {
+        /* storage blocked — this tab still tracks itself */
+      }
+    };
+    const latest = () => Math.max(lastActivity, readShared());
+
+    const leave = () => {
+      if (leaving) return;
+      leaving = true;
+      const back = location.pathname + location.search;
+      const f = document.createElement('form');
+      f.method = 'post';
+      f.action = `/api/logout?reason=idle&redirect=${encodeURIComponent(back)}`;
+      document.body.appendChild(f);
+      f.submit();
+    };
+
+    const ping = async () => {
+      lastPing = Date.now();
+      try {
+        const res = await fetch('/api/session', { method: 'POST', credentials: 'same-origin' });
+        // Session already gone server-side (expired elsewhere, or logged out
+        // in another tab): don't let the editor keep typing into a dead page.
+        if (res.status === 401 && bar()) leave();
+      } catch {
+        /* offline — try again on the next activity */
+      }
+    };
+
+    let lastWrite = 0;
+    const onActivity = () => {
+      if (!bar() || leaving) return;
+      const now = Date.now();
+      lastActivity = now;
+      if (now - lastWrite > 15_000) {
+        lastWrite = now;
+        writeShared(now);
+      }
+      hideWarning();
+      if (now - lastPing > PING_EVERY_MS) ping();
+    };
+
+    const warning = () => document.getElementById('admin-idle-warning');
+    const hideWarning = () => {
+      const el = warning();
+      if (el && !el.hidden) el.hidden = true;
+    };
+
+    const tick = () => {
+      if (!bar() || leaving) return;
+      const remaining = latest() + idleMs() - Date.now();
+      if (remaining <= 0) return leave();
+      const el = warning();
+      if (!el) return;
+      if (remaining <= WARN_BEFORE_MS) {
+        const s = Math.ceil(remaining / 1000);
+        const cd = el.querySelector('[data-idle-countdown]');
+        if (cd) cd.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        el.hidden = false;
+      } else {
+        el.hidden = true;
+      }
+    };
+
+    // Passive, cheap events only. Mouse movement over the warning box counts,
+    // but the explicit button is there for keyboard users.
+    for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'scroll', 'input']) {
+      window.addEventListener(ev, onActivity, { passive: true, capture: true });
+    }
+    document.addEventListener('click', (e) => {
+      if ((e.target as Element | null)?.closest?.('[data-idle-stay]')) {
+        lastPing = 0; // force a ping so the server deadline moves too
+        onActivity();
+      }
+    });
+    // Another tab's activity resets this one's warning straight away.
+    window.addEventListener('storage', (e) => {
+      if (e.key === KEY) tick();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') tick();
+    });
+
+    writeShared(Date.now());
+    setInterval(tick, 1000);
+  }
+</script>

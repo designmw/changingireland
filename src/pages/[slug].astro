@@ -64,6 +64,7 @@ const isPost = !!row && isLive(row);
 // falls through to the WP pages, then 404.
 const wpPage: WpPage | undefined = isPost ? undefined : wpPages[slug.toLowerCase()];
 if (!isPost && !wpPage) return new Response(null, { status: 404 });
+if (isPost) Astro.locals.adminEdit = { href: `/admin/news/edit?id=${row.id}`, label: 'Edit this article' };
 
 // The WP exports open with `<div>EYEBROW</div>` and usually a lede paragraph
 // before the first section heading. Promote those into the PageHeader

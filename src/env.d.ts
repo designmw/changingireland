@@ -36,5 +36,7 @@ interface ImportMeta {
 declare namespace App {
   interface Locals {
     user: import('~/lib/auth').User | null;
+    /** Context link for the front-end admin bar (see AdminBar.astro). */
+    adminEdit?: { href: string; label: string };
   }
 }

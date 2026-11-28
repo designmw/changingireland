@@ -1,4 +1,5 @@
 ---
+import { jsonLd } from '~/utils/json-ld';
 /**
  * `NewsArticle` + `BreadcrumbList` for a single article.
  *
@@ -85,5 +86,5 @@ const breadcrumbs = {
 };
 ---
 
-<script type="application/ld+json" set:html={JSON.stringify(article)} />
-<script type="application/ld+json" set:html={JSON.stringify(breadcrumbs)} />
+<script type="application/ld+json" set:html={jsonLd(article)} />
+<script type="application/ld+json" set:html={jsonLd(breadcrumbs)} />

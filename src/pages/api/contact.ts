@@ -185,7 +185,8 @@ export const POST: APIRoute = async ({ request }) => {
         headers: { 'api-key': apiKey as string, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           sender: { name: senderName, email: senderEmail },
-          to: [{ email, name }],
+          // Truncated name here too: the To: display name is visible text.
+          to: [{ email, name: greetingName }],
           subject: `Thanks for contacting ${business.name}`,
           htmlContent: `
             <p>Hi ${escapeHtml(greetingName)},</p>

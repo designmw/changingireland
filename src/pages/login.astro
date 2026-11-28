@@ -11,13 +11,14 @@ import {
   setSessionCookies,
   displayName,
   getRateLimiter,
+  safePath,
+  DUMMY_HASH,
 } from '~/lib/auth';
 import type { User } from '~/lib/auth';
 
 // Login exists only for the editors who publish from /admin — there is no
 // public registration on this site.
-const redirectTo = Astro.url.searchParams.get('redirect') || '/admin';
-const safeRedirect = redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/admin';
+const safeRedirect = safePath(Astro.url.searchParams.get('redirect'), Astro.url);
 
 if (Astro.locals.user) return Astro.redirect(safeRedirect);
 
@@ -28,12 +29,16 @@ if (Astro.locals.user) return Astro.redirect(safeRedirect);
  * how much Worker CPU an attacker can burn (each verify is a deliberately slow
  * 600k-round PBKDF2). No-op in local dev, where the binding doesn't exist.
  */
-async function loginAttemptAllowed(request: Request): Promise<boolean> {
+async function loginAttemptAllowed(request: Request, login: string): Promise<boolean> {
   const limiter = await getRateLimiter('LOGIN_RATE_LIMIT');
   if (!limiter) return true;
   try {
-    const { success } = await limiter.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
-    return success;
+    // Two buckets: per IP (one attacker hammering) and per account (many IPs
+    // taking turns on the same editor's password).
+    const ip = await limiter.limit({ key: `ip:${request.headers.get('cf-connecting-ip') ?? 'unknown'}` });
+    if (!ip.success) return false;
+    const acct = await limiter.limit({ key: `acct:${login.toLowerCase()}` });
+    return acct.success;
   } catch {
     // A limiter failure must not lock the editors out of their own site.
     return true;
@@ -41,6 +46,10 @@ async function loginAttemptAllowed(request: Request): Promise<boolean> {
 }
 
 let error = '';
+const idleNotice =
+  Astro.url.searchParams.get('reason') === 'idle'
+    ? 'You were signed out after 60 minutes of inactivity. Please sign in again.'
+    : '';
 if (Astro.request.method === 'POST') {
   const db = await getDb();
   const form = await Astro.request.formData();
@@ -48,7 +57,7 @@ if (Astro.request.method === 'POST') {
   const password = String(form.get('password') || '');
   if (!login || !password) {
     error = 'Please enter your username or email address and password.';
-  } else if (!(await loginAttemptAllowed(Astro.request))) {
+  } else if (!(await loginAttemptAllowed(Astro.request, login))) {
     error = 'Too many sign-in attempts. Please wait a minute and try again.';
   } else if (db) {
     const user = await db
@@ -57,7 +66,10 @@ if (Astro.request.method === 'POST') {
       )
       .bind(login, login)
       .first<User & { password_hash: string }>();
-    if (user && (await verifyPassword(password, user.password_hash))) {
+    // Always run one full verify, real or dummy, so timing doesn't reveal
+    // whether the account exists.
+    const passwordOk = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
+    if (user && passwordOk) {
       // Password is correct and we still have the plaintext: if the stored hash
       // predates the current cost factor, quietly upgrade it.
       if (needsRehash(user.password_hash)) {
@@ -91,6 +103,13 @@ const inputClass =
       <div class="rounded-2xl border border-gray-200 bg-white shadow-lg p-8">
         <h1 class="font-bold font-heading text-2xl text-heading text-center mb-2">Editor login</h1>
         <p class="text-muted text-sm text-center mb-6">Sign in to manage articles and magazines.</p>
+        {
+          idleNotice && !error && (
+            <p class="mb-4 rounded-lg bg-amber-50 text-amber-800 px-4 py-3 text-sm" role="status">
+              {idleNotice}
+            </p>
+          )
+        }
         {
           error && (
             <p class="mb-4 rounded-lg bg-red-50 text-red-700 px-4 py-3 text-sm" role="alert">

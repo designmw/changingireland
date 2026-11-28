@@ -22,7 +22,7 @@ async function roleOf(context: APIContext | { locals: App.Locals }): Promise<str
 export async function isAdmin(context: APIContext | { locals: App.Locals }): Promise<boolean> {
   // The dev auth bypass injects a user that has no row in the database, so a
   // role lookup would always fail locally. Treat it as admin — DEV only.
-  if (import.meta.env.DEV) return true;
+  if (import.meta.env.DEV && context.locals.user?.id === 0) return true;
   return (await roleOf(context)) === 'admin';
 }
 
@@ -32,7 +32,7 @@ export async function isAdmin(context: APIContext | { locals: App.Locals }): Pro
  * admin-only.
  */
 export async function isEditor(context: APIContext | { locals: App.Locals }): Promise<boolean> {
-  if (import.meta.env.DEV) return true;
+  if (import.meta.env.DEV && context.locals.user?.id === 0) return true;
   const role = await roleOf(context);
   return role === 'admin' || role === 'editor';
 }

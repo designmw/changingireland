@@ -34,7 +34,9 @@
   ],
   // Declaring `routes` otherwise turns the <name>.workers.dev URL off, which is
   // still wanted here as a staging address independent of the live domain.
-  "workers_dev": true,
+  // Off: the *.workers.dev URL was a second public copy of the whole site
+  // (admin and login included) outside the custom domain's zone settings.
+  "workers_dev": false,
   // Posts, users/sessions, and magazines all live in D1 so the editors can
   // publish from /admin without a rebuild (same system as the iscphm site,
   // with its own database).

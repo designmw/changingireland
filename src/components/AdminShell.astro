@@ -33,12 +33,14 @@ const tabs = [
       >
         <Icon name="tabler:external-link" class="h-4 w-4" /> View site
       </a>
-      <a
-        href="/api/logout"
-        class="inline-flex items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 px-4 py-2 text-sm font-semibold backdrop-blur transition-colors"
-      >
-        <Icon name="tabler:logout" class="h-4 w-4" /> Log out
-      </a>
+      <form method="post" action="/api/logout" data-astro-reload>
+        <button
+          type="submit"
+          class="inline-flex items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 px-4 py-2 text-sm font-semibold backdrop-blur transition-colors"
+        >
+          <Icon name="tabler:logout" class="h-4 w-4" /> Log out
+        </button>
+      </form>
     </div>
   </div>
 </section>

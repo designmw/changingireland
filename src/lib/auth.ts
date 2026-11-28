@@ -53,6 +53,18 @@ const SESSION_COOKIE = 'ci_session';
 const NAME_COOKIE = 'ci_name';
 const SESSION_DAYS = 30;
 /**
+ * Idle sign-out. A session's `expires_at` is a sliding deadline: it starts at
+ * now + IDLE_MINUTES and is pushed forward on every authenticated request, so
+ * a session dies after an hour with no activity. The browser half (AdminBar's
+ * idle watcher) pings while the editor is typing or moving the mouse, so a long
+ * edit with no page loads doesn't count as idle, and redirects to logout once
+ * the hour is up. SESSION_DAYS stays as the cookie lifetime only.
+ */
+export const IDLE_MINUTES = 60;
+const IDLE_MS = IDLE_MINUTES * 60_000;
+/** Only rewrite expires_at once it has drifted this far, to keep D1 writes down. */
+const BUMP_EVERY_MS = 60_000;
+/**
  * DO NOT RAISE THIS. 100,000 is the hard ceiling the Workers runtime allows:
  *
  *   NotSupportedError: Pbkdf2 failed: iteration counts above 100000 are not
@@ -114,11 +126,35 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return diff === 0;
 }
 
+/**
+ * A precomputed hash of a random throwaway password, verified against when a
+ * login names an account that doesn't exist. Makes "no such user" cost the
+ * same PBKDF2 time as "wrong password", so response timing can't be used to
+ * discover which usernames/emails are real.
+ */
+export const DUMMY_HASH =
+  'pbkdf2$100000$5a1bd0e6f1c3a27a9e4b8c2d7f6e1a03$3f0c9a7d2b8e41c56f7a9d0e2b4c6a8e1f3d5b7c9e0a2c4e6f8b1d3f5a7c9e0b';
+
+/**
+ * Same-origin path from an untrusted `?redirect=` value, else `fallback`.
+ * Resolving against the current URL (rather than string checks) catches every
+ * trick that leaves the site: `//evil`, `/\evil`, `https:evil`, tabs/newlines.
+ */
+export function safePath(raw: string | null | undefined, base: URL, fallback = '/admin'): string {
+  if (!raw) return fallback;
+  try {
+    const u = new URL(raw, base);
+    return u.origin === base.origin ? u.pathname + u.search + u.hash : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 // ---------- sessions ----------
 
 export async function createSession(db: D1Database, userId: number): Promise<string> {
   const id = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  const expiresAt = Date.now() + SESSION_DAYS * 86_400_000;
+  const expiresAt = Date.now() + IDLE_MS;
   await db.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').bind(id, userId, expiresAt).run();
   return id;
 }
@@ -131,9 +167,16 @@ export async function getSessionUser(db: D1Database, sessionId: string): Promise
     .bind(sessionId)
     .first<User & { expires_at: number }>();
   if (!row) return null;
-  if (row.expires_at < Date.now()) {
+  const now = Date.now();
+  if (row.expires_at < now) {
     await db.prepare('DELETE FROM sessions WHERE id = ?').bind(sessionId).run();
     return null;
+  }
+  // Slide the idle deadline forward. Sessions created before idle sign-out
+  // existed carry a 30-day expiry; this clamps them down to an hour too.
+  const target = now + IDLE_MS;
+  if (Math.abs(target - row.expires_at) > BUMP_EVERY_MS) {
+    await db.prepare('UPDATE sessions SET expires_at = ? WHERE id = ?').bind(target, sessionId).run();
   }
   return { id: row.id, email: row.email, username: row.username, first_name: row.first_name, last_name: row.last_name };
 }
