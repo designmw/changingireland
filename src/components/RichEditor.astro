@@ -194,7 +194,7 @@ const editorId = `rich-${name}`;
 <script>
   import Quill from 'quill';
   import 'quill/dist/quill.snow.css';
-  import { toResponsiveWebp } from '~/lib/webp-client';
+  import { uploadImage } from '~/lib/upload-client';
 
   /** Open a file picker and resolve with the chosen image, if any. */
   function pickImage(): Promise<File | null> {
@@ -209,23 +209,11 @@ const editorId = `rich-${name}`;
     });
   }
 
-  async function uploadImage(file: File): Promise<string | null> {
-    const body = new FormData();
-    // Compress client-side and include the real responsive candidates used by
-    // article cards. Workers cannot run an image encoder after upload.
-    const upload = await toResponsiveWebp(file);
-    body.append('image', upload.primary);
-    upload.variants.forEach(({ width, file: variant }) => body.append(`image_${width}`, variant));
+  async function insertableUrl(file: File): Promise<string | null> {
     try {
-      const res = await fetch('/api/admin/upload', { method: 'POST', body });
-      const json = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !json.url) {
-        alert(json.error ?? 'Upload failed — try a smaller image.');
-        return null;
-      }
-      return json.url;
-    } catch {
-      alert('Upload failed — check your connection and try again.');
+      return await uploadImage(file);
+    } catch (e) {
+      alert((e as Error).message);
       return null;
     }
   }
@@ -261,7 +249,7 @@ const editorId = `rich-${name}`;
               async image() {
                 const file = await pickImage();
                 if (!file) return;
-                const url = await uploadImage(file);
+                const url = await insertableUrl(file);
                 if (!url) return;
                 const range = quill.getSelection(true);
                 quill.insertEmbed(range.index, 'image', url, 'user');
@@ -400,7 +388,7 @@ const editorId = `rich-${name}`;
           case 'replace': {
             const file = await pickImage();
             if (!file || !selected) return;
-            const url = await uploadImage(file);
+            const url = await insertableUrl(file);
             if (!url || !selected) return;
             const index = indexOfSelected();
             if (index < 0) return;

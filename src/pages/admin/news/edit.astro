@@ -4,6 +4,7 @@ export const prerender = false;
 import Layout from '~/layouts/PageLayout.astro';
 import AdminShell from '~/components/AdminShell.astro';
 import RichEditor from '~/components/RichEditor.astro';
+import FeaturedImagePicker from '~/components/FeaturedImagePicker.astro';
 import { Icon } from 'astro-icon/components';
 import { isEditor, adminRedirect } from '~/lib/admin';
 import { getDb } from '~/lib/auth';
@@ -279,7 +280,7 @@ const metadata = {
         </div>
       </div>
 
-      <div class="rounded-2xl bg-white shadow-md border border-gray-100 p-6 space-y-5 lg:sticky lg:top-24">
+      <div class="rounded-2xl bg-white shadow-md border border-gray-100 p-6 space-y-5 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
         <div>
           <span class={labelClass}>Status</span>
           <label
@@ -343,20 +344,7 @@ const metadata = {
           <p class="mt-1.5 text-xs text-muted">Generated from the title if left blank.</p>
         </div>
 
-        <div>
-          <label for="image_url" class={labelClass}>
-            Featured image <span class="font-normal text-muted">(optional)</span>
-          </label>
-          <input
-            id="image_url"
-            name="image_url"
-            type="text"
-            value={form.image_url}
-            placeholder="/uploads/2026/05/photo.webp"
-            class={inputClass}
-          />
-          <p class="mt-1.5 text-xs text-muted">Path or URL of an image already on the site.</p>
-        </div>
+        <FeaturedImagePicker value={form.image_url} inputClass={inputClass} labelClass={labelClass} />
 
         <div>
           <label for="image_alt" class={labelClass}>
