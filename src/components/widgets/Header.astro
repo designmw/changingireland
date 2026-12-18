@@ -132,15 +132,16 @@ const megaLinkClass =
     ]}
   >
     {
-      /* Mobile row: logo (date beneath, newspaper-style), socials centred,
-        hamburger right. Desktop uses the masthead above instead. */
+      /* Mobile row: logo, socials centred (date beneath), hamburger right.
+        Below 26.25rem (420px at default text size) there is no room for all three, so date + socials drop to
+        their own line. Desktop uses the masthead above instead. */
     }
-    <div class="flex justify-between items-center gap-2 min-[90rem]:hidden">
+    <div class="flex flex-wrap justify-between items-center gap-x-2 min-[90rem]:hidden">
       <a class="flex items-center shrink-0" href={getHomePermalink()}>
         <Logo class="w-36" />
       </a>
-      <div class="flex flex-col items-center">
-        <ul class="flex items-center justify-center gap-0.5 list-none m-0 p-0 flex-wrap">
+      <div class="flex flex-col items-center max-[26.25rem]:order-last max-[26.25rem]:basis-full max-[26.25rem]:flex-row max-[26.25rem]:justify-between">
+        <ul class="flex items-center justify-center gap-0.5 list-none m-0 p-0 max-[26.25rem]:order-last">
           {
             socials.map((s) => (
               <li>
@@ -149,7 +150,7 @@ const megaLinkClass =
                   target="_blank"
                   rel="noopener"
                   aria-label={s.label}
-                  class="inline-flex items-center justify-center w-8 h-8 max-[420px]:w-7 rounded-lg text-gray-700 hover:text-primary hover:bg-primary/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-700 hover:text-primary hover:bg-primary/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Icon name={s.icon} class="w-4.5 h-4.5" aria-hidden="true" />
                 </a>
@@ -157,8 +158,8 @@ const megaLinkClass =
             ))
           }
         </ul>
-        <span class="text-[0.7rem] font-medium text-muted whitespace-nowrap max-[420px]:hidden">{today}</span>
-        <span class="text-[0.7rem] font-medium text-muted whitespace-nowrap hidden max-[420px]:inline">
+        <span class="text-[0.7rem] font-medium text-muted whitespace-nowrap max-[26.25rem]:hidden">{today}</span>
+        <span class="text-[0.7rem] font-medium text-muted whitespace-nowrap hidden max-[26.25rem]:inline">
           {todayShort}
         </span>
       </div>
