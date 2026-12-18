@@ -246,3 +246,24 @@
 .dd *:first-child {
   margin-top: 0;
 }
+
+/* Article media and alignment as saved by the admin editor. */
+.ci-article-body .ql-align-center {
+  text-align: center;
+}
+.ci-article-body .ql-align-right {
+  text-align: right;
+}
+.ci-article-body video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+}
+.ci-article-body iframe[src*='youtube'],
+.ci-article-body iframe[src*='vimeo.com'] {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
