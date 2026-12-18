@@ -10,6 +10,6 @@ export default defineConfig({
   },
   test: {
     // Route tests live in tests/ — a *.test.ts under src/pages would be built as a route.
-    include: ['src/lib/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: ['src/lib/**/*.test.ts', 'tests/**/*.test.{ts,js}'],
   },
 });

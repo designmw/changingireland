@@ -3,6 +3,7 @@ export const prerender = false;
 import type { APIRoute } from 'astro';
 import { isEditor } from '~/lib/admin';
 import { getUploads } from '~/lib/auth';
+import { isRasterImage } from '~/lib/image-type';
 
 const RESPONSIVE_IMAGE_WIDTHS = [160, 320, 480, 720, 960, 1280] as const;
 
@@ -37,6 +38,10 @@ export const POST: APIRoute = async (context) => {
     return new Response(JSON.stringify({ error: 'Use a PNG, JPG, WebP, or GIF image' }), { status: 400 });
   }
 
+  if (!(await isRasterImage(file))) {
+    return new Response(JSON.stringify({ error: 'That file is not a PNG, JPG, WebP, or GIF image' }), { status: 400 });
+  }
+
   const now = new Date();
   const stamp = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
   const safeName = file.name
@@ -58,6 +63,9 @@ export const POST: APIRoute = async (context) => {
     }
     if (variant.size > 4 * 1024 * 1024) {
       return new Response(JSON.stringify({ error: 'Responsive image variant is too large' }), { status: 400 });
+    }
+    if (!(await isRasterImage(variant))) {
+      return new Response(JSON.stringify({ error: 'Invalid responsive image variant' }), { status: 400 });
     }
     variants.push({ width, file: variant });
   }

@@ -1,8 +1,12 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { testDatabase } from './helpers/sqlite-d1';
 import { createPost, deletePost } from '~/lib/posts';
-const { getDb, getSessionId } = vi.hoisted(() => ({ getDb: vi.fn(), getSessionId: vi.fn() }));
-vi.mock('~/lib/auth', () => ({ getDb, getSessionId, getSessionUser: vi.fn() }));
+const { getDb, getSessionId, getSessionUser } = vi.hoisted(() => ({
+  getDb: vi.fn(),
+  getSessionId: vi.fn(),
+  getSessionUser: vi.fn(),
+}));
+vi.mock('~/lib/auth', () => ({ getDb, getSessionId, getSessionUser }));
 vi.mock('astro:middleware', () => ({ defineMiddleware: (fn: unknown) => fn }));
 import { onRequest } from '~/middleware';
 
@@ -79,6 +83,8 @@ describe('public page middleware', () => {
     await request('/api/search?q=test');
     await request('/api/search?q=test');
     expect(next).toHaveBeenCalledTimes(1);
+    getSessionId.mockReturnValue('abc');
+    getSessionUser.mockResolvedValue({ id: 1 });
     await request('/admin/news');
     await request('/admin/news');
     expect(next).toHaveBeenCalledTimes(3);

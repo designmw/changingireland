@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getDb, getSessionId, getSessionUser } from '~/lib/auth';
+import { adminGate, isAdminArea } from '~/lib/cms/admin-gate';
 import { withContentCache, getContentState, pageCacheKey, contentTtl, type ContentState } from '~/lib/content-cache';
 
 /**
@@ -213,6 +214,20 @@ export const onRequest = defineMiddleware((context, next) =>
           headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' },
         })
       );
+    }
+
+    // Default-locked: see src/lib/cms/admin-gate.ts. Never remove or bypass.
+    if (isAdminArea(context.url.pathname)) {
+      const gate = adminGate(context.url.pathname, context.url.search, !!context.locals.user);
+      if (gate.action === 'login') return withSecurityHeaders(context.redirect(gate.location, 302));
+      if (gate.action === 'deny') {
+        return withSecurityHeaders(
+          new Response(JSON.stringify({ error: gate.error }), {
+            status: gate.status,
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+          })
+        );
+      }
     }
 
     const response = withSecurityHeaders(await next());

@@ -28,7 +28,7 @@ if (Astro.locals.user) return Astro.redirect(safeRedirect);
  * between an attacker and an editor account is the password itself, and each
  * guess is free. Checked *before* the password is verified, which also caps
  * how much Worker CPU an attacker can burn (each verify is a deliberately slow
- * 600k-round PBKDF2). No-op in local dev, where the binding doesn't exist.
+ * PBKDF2). No-op in local dev, where the binding doesn't exist.
  */
 async function loginAttemptAllowed(request: Request, login: string): Promise<boolean> {
   const limiter = await getRateLimiter('LOGIN_RATE_LIMIT');
