@@ -11,7 +11,7 @@
     "dev": "astro dev",
     "start": "astro dev",
     "build": "NODE_ENV=production astro build",
-    "deploy": "npm run build && wrangler deploy --config dist/server/wrangler.json",
+    "deploy": "npm run build && wrangler d1 migrations apply changingireland-db --remote --config wrangler.jsonc && wrangler deploy --config dist/server/wrangler.json",
     "preview": "astro preview",
     "astro": "astro",
     "setup": "node scripts/setup.mjs",
@@ -25,7 +25,10 @@
     "check:golive": "node scripts/check-golive.mjs",
     "fix": "npm run fix:eslint && npm run fix:prettier",
     "fix:eslint": "eslint --fix .",
-    "fix:prettier": "prettier -w ."
+    "fix:prettier": "prettier -w .",
+    "test": "vitest run",
+    "test:workflows": "node scripts/test-article-workflows.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply changingireland-db --local --config wrangler.jsonc"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",
@@ -64,6 +67,7 @@
     "eslint": "^10.4.0",
     "eslint-plugin-astro": "^1.7.0",
     "globals": "^17.6.0",
+    "happy-dom": "^20.14.6",
     "js-yaml": "^4.1.1",
     "mdast-util-to-string": "^4.0.0",
     "prettier": "^3.8.3",
@@ -74,6 +78,7 @@
     "tailwindcss": "^4.3.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.60.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.169.0"
   },
   "overrides": {

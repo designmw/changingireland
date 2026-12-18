@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getDb, getSessionId, getSessionUser } from '~/lib/auth';
+import { withContentCache, getContentState, pageCacheKey, contentTtl, type ContentState } from '~/lib/content-cache';
 
 /**
  * Security headers.
@@ -107,49 +108,151 @@ function legacyRedirect(url: URL): string | null {
   return null;
 }
 
-export const onRequest = defineMiddleware(async (context, next) => {
-  // Plain-HTTP requests reached the Worker and were served as-is (Cloudflare's
-  // "Always Use HTTPS" was off), so a visit on http:// — including the login
-  // form — travelled unencrypted, and HSTS (which browsers ignore over http)
-  // never took effect. Upgrade here too, so this holds whatever the zone
-  // setting is.
-  if (context.url.protocol === 'http:' && context.url.hostname.endsWith('changingireland.ie')) {
-    const secure = new URL(context.url);
-    secure.protocol = 'https:';
-    return withSecurityHeaders(context.redirect(secure.toString(), 301));
-  }
+/** Public HTML is keyed by an atomic D1 revision and the publication clock.
+ * One small indexed query precedes cache hits so withdrawals are effective
+ * across every colo. No module-level or eventually-consistent revision cache.
+ */
+const EDGE_TTL = 3600;
 
-  const redirectTo = legacyRedirect(context.url);
-  if (redirectTo) return withSecurityHeaders(context.redirect(redirectTo, 301));
+function isEdgeCacheable(request: Request, url: URL): boolean {
+  if (request.method !== 'GET') return false;
+  if (import.meta.env.DEV) return false;
+  const p = url.pathname;
+  // Anything that is user-specific, mutating, or an auth surface stays uncached.
+  if (p === '/api/search') return (url.searchParams.get('q') ?? '').trim().length >= 2;
+  if (p === '/api' || p.startsWith('/api/')) return false;
+  // Media has its own cache policy and varies by Accept/conditional headers.
+  // A URL-only page cache would bypass that negotiation and revalidation.
+  if (p === '/files' || p.startsWith('/files/') || p === '/_image') return false;
+  if (p.startsWith('/admin') || p.startsWith('/login') || p.startsWith('/logout')) return false;
+  return true;
+}
 
-  context.locals.user = null;
+export const onRequest = defineMiddleware((context, next) =>
+  withContentCache(async () => {
+    // Plain-HTTP requests reached the Worker and were served as-is (Cloudflare's
+    // "Always Use HTTPS" was off), so a visit on http:// — including the login
+    // form — travelled unencrypted, and HSTS (which browsers ignore over http)
+    // never took effect. Upgrade here too, so this holds whatever the zone
+    // setting is.
+    if (context.url.protocol === 'http:' && context.url.hostname.endsWith('changingireland.ie')) {
+      const secure = new URL(context.url);
+      secure.protocol = 'https:';
+      return withSecurityHeaders(context.redirect(secure.toString(), 301));
+    }
 
-  // Dev-only auth bypass: /admin opens without logging in. import.meta.env.DEV
-  // is false in production builds, so this never ships. Add ?nobypass=1 to any
-  // URL to see the real logged-out experience locally.
-  // Belt and braces: even if a build ever ships with DEV=true (e.g. a stray
-  // NODE_ENV=development), the bypass still only answers on a local hostname.
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(context.url.hostname);
-  if (import.meta.env.DEV && local && !context.url.searchParams.has('nobypass')) {
-    context.locals.user = {
-      id: 0,
-      email: 'dev@changingireland.ie',
-      username: 'devbypass',
-      first_name: 'Dev',
-      last_name: 'Preview',
-    };
-    return withSecurityHeaders(await next());
-  }
-  const db = await getDb();
-  if (db) {
+    const redirectTo = legacyRedirect(context.url);
+    if (redirectTo) return withSecurityHeaders(context.redirect(redirectTo, 301));
+
+    context.locals.user = null;
+
+    // Dev-only auth bypass: /admin opens without logging in. import.meta.env.DEV
+    // is false in production builds, so this never ships. Add ?nobypass=1 to any
+    // URL to see the real logged-out experience locally.
+    // Belt and braces: even if a build ever ships with DEV=true (e.g. a stray
+    // NODE_ENV=development), the bypass still only answers on a local hostname.
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(context.url.hostname);
+    if (import.meta.env.DEV && local && !context.url.searchParams.has('nobypass')) {
+      context.locals.user = {
+        id: 0,
+        email: 'dev@changingireland.ie',
+        username: 'devbypass',
+        first_name: 'Dev',
+        last_name: 'Preview',
+      };
+      return withSecurityHeaders(await next());
+    }
     const sessionId = getSessionId(context.cookies);
-    if (sessionId) {
+    // DOM and Workers both declare CacheStorage; narrow the runtime extension
+    // here without changing the browser's CacheStorage type across the project.
+    const edgeCache =
+      typeof caches === 'undefined' ? undefined : (caches as CacheStorage & { default?: Cache }).default;
+
+    // Validate the global content revision before reusing anonymous HTML.
+    const db = await getDb();
+    let cacheState: ContentState | undefined;
+    if (!sessionId && db && isEdgeCacheable(context.request, context.url)) {
       try {
-        context.locals.user = await getSessionUser(db, sessionId);
+        cacheState = await getContentState(db);
       } catch {
-        // table missing (migrations not applied yet) — treat as logged out
+        // Never serve potentially withdrawn content if revision validation fails.
       }
     }
-  }
-  return withSecurityHeaders(await next());
-});
+    const canCache = !!cacheState;
+    const cacheKey = cacheState ? pageCacheKey(context.url, cacheState) : undefined;
+    if (canCache && edgeCache) {
+      try {
+        const hit = await edgeCache.match(cacheKey!);
+        if (hit) {
+          const served = new Response(hit.body, hit);
+          served.headers.set('x-edge-cache', 'hit');
+          served.headers.set('Cache-Control', 'private, no-cache');
+          return served;
+        }
+      } catch {
+        // Cache API unavailable (e.g. astro dev) — fall through to a live render.
+      }
+    }
+
+    if (db && sessionId) {
+      try {
+        context.locals.user = await getSessionUser(db, sessionId);
+      } catch (e) {
+        // The database failed, which is not the same as being signed out.
+        context.locals.sessionError = true;
+        console.error('session check failed', e instanceof Error ? e.message : e);
+      }
+    }
+
+    // Don't send an editor to the login page (losing what they typed) over a
+    // passing database fault: the browser's Back button returns to the form.
+    if (context.locals.sessionError && context.url.pathname.startsWith('/admin')) {
+      return withSecurityHeaders(
+        new Response('We could not check your sign-in just now. Go back and try again in a moment.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' },
+        })
+      );
+    }
+
+    const response = withSecurityHeaders(await next());
+    if (cacheState) response.headers.set('Cache-Control', 'private, no-cache');
+
+    // Store a copy for the next anonymous visitor. Never cache an error, a
+    // response that sets a cookie, or anything rendered for a logged-in user.
+    // This is a best-effort side effect: we cache a clone and always return the
+    // original response with its body untouched, so a cache failure can never
+    // break the page.
+    if (
+      canCache &&
+      contentTtl(cacheState!, EDGE_TTL) > 0 &&
+      edgeCache &&
+      !context.locals.user &&
+      response.status === 200 &&
+      !response.headers.has('set-cookie')
+    ) {
+      try {
+        const cacheCopy = response.clone();
+        cacheCopy.headers.set(
+          'Cache-Control',
+          `public, max-age=0, s-maxage=${contentTtl(cacheState!, context.url.pathname === '/api/search' ? 300 : EDGE_TTL)}`
+        );
+        // Astro v6 exposes the Cloudflare ExecutionContext as locals.cfContext;
+        // waitUntil lets the cache write finish after the response is sent.
+        const cf = (context.locals as { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } }).cfContext;
+        const put = edgeCache.put(cacheKey!, cacheCopy).catch(() => {});
+        if (cf && typeof cf.waitUntil === 'function') cf.waitUntil(put);
+        else await put;
+      } catch {
+        // Cache write failed — the original response below is still served.
+      }
+      try {
+        response.headers.set('x-edge-cache', 'miss');
+      } catch {
+        /* immutable headers — skip the status header */
+      }
+    }
+
+    return response;
+  })
+);

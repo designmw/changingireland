@@ -4,6 +4,7 @@ export const prerender = false;
 import Layout from '~/layouts/PageLayout.astro';
 import AdminShell from '~/components/AdminShell.astro';
 import RichEditor from '~/components/RichEditor.astro';
+import ImageLibraryDialog from '~/components/ImageLibraryDialog.astro';
 import { Icon } from 'astro-icon/components';
 import { isAdmin, adminRedirect } from '~/lib/admin';
 import { getDb, getUploads } from '~/lib/auth';
@@ -112,7 +113,7 @@ const metadata = { title: id ? 'Edit issue — Admin' : 'New issue — Admin', r
     }
 
     <form method="post" enctype="multipart/form-data" class="grid gap-6 lg:grid-cols-3 items-start">
-      <div class="lg:col-span-2 rounded-2xl bg-white shadow-md border border-gray-100 p-6 space-y-5">
+      <div class="lg:col-span-2 min-w-0 rounded-2xl bg-white shadow-md border border-gray-100 p-6 space-y-5">
         <div class="grid gap-5 sm:grid-cols-2">
           <div>
             <label for="issue" class={labelClass}>Issue number</label>
@@ -217,6 +218,8 @@ const metadata = { title: id ? 'Edit issue — Admin' : 'New issue — Admin', r
         </button>
       </div>
     </form>
+    {/* Image library for the description editor's toolbar. */}
+    <ImageLibraryDialog />
   </AdminShell>
 </Layout>
 

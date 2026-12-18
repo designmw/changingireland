@@ -3,6 +3,7 @@ export const prerender = false;
 
 import Layout from '~/layouts/PageLayout.astro';
 import {
+  IDLE_MINUTES,
   getDb,
   verifyPassword,
   hashPassword,
@@ -48,7 +49,7 @@ async function loginAttemptAllowed(request: Request, login: string): Promise<boo
 let error = '';
 const idleNotice =
   Astro.url.searchParams.get('reason') === 'idle'
-    ? 'You were signed out after 60 minutes of inactivity. Please sign in again.'
+    ? `You were signed out after ${IDLE_MINUTES / 60} hours of inactivity. Please sign in again.`
     : '';
 if (Astro.request.method === 'POST') {
   const db = await getDb();

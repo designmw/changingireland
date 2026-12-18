@@ -12,6 +12,8 @@
  * ~/lib/auth): activity is shared across tabs via localStorage, the server is
  * pinged while the editor is active, a warning shows 5 minutes before the
  * deadline, and the tab POSTs to /api/logout?reason=idle when it passes.
+ * If the server says the session has gone for any other reason, the page stays
+ * put and asks the editor to sign in again in a new tab.
  *
  * In `astro dev` the auth bypass makes it always show; add ?nobypass=1 to hide.
  */
@@ -130,8 +132,8 @@ const item =
         Still there?
       </p>
       <p class="mt-1 text-sm text-muted">
-        You'll be signed out in <span data-idle-countdown>5:00</span> because you've been inactive. Unsaved changes will
-        be lost.
+        You'll be signed out in <span data-idle-countdown>5:00</span> because you've been inactive. Save your work to
+        keep it on the site.
       </p>
       <div class="mt-4 flex gap-2">
         <button
@@ -150,6 +152,29 @@ const item =
           </button>
         </form>
       </div>
+    </div>
+  )
+}
+
+{
+  show && (
+    <div
+      id="admin-signed-out"
+      role="alert"
+      hidden
+      class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-[70] rounded-xl bg-white text-default shadow-2xl ring-1 ring-black/10 p-5 whitespace-normal"
+    >
+      <p class="font-semibold text-heading">You've been signed out</p>
+      <p class="mt-1 text-sm text-muted">
+        Keep this page open. Sign in again in a new tab, then come back here and save.
+      </p>
+      <a
+        href="/login"
+        target="_blank"
+        class="mt-4 inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90"
+      >
+        Sign in in a new tab
+      </a>
     </div>
   )
 }
@@ -175,6 +200,8 @@ const item =
     let lastActivity = Date.now();
     let lastPing = Date.now();
     let leaving = false;
+    let signedOut = false;
+    let hadBar = false;
 
     const bar = () => document.getElementById('admin-bar');
     const idleMs = () => Number(bar()?.dataset.idleMinutes ?? 60) * 60_000;
@@ -210,9 +237,14 @@ const item =
       lastPing = Date.now();
       try {
         const res = await fetch('/api/session', { method: 'POST', credentials: 'same-origin' });
-        // Session already gone server-side (expired elsewhere, or logged out
-        // in another tab): don't let the editor keep typing into a dead page.
-        if (res.status === 401 && bar()) leave();
+        // 401: the session has gone (expired elsewhere, or logged out in
+        // another tab). Say so, but never navigate away from unsaved work.
+        // Anything else that isn't a success is a passing fault: ignore it.
+        const notice = document.getElementById('admin-signed-out');
+        if (notice && (res.ok || res.status === 401)) {
+          signedOut = !res.ok;
+          notice.hidden = res.ok;
+        }
       } catch {
         /* offline — try again on the next activity */
       }
@@ -228,7 +260,8 @@ const item =
         writeShared(now);
       }
       hideWarning();
-      if (now - lastPing > PING_EVERY_MS) ping();
+      // Check often while signed out, so the notice clears once they are back.
+      if (now - lastPing > (signedOut ? 5_000 : PING_EVERY_MS)) ping();
     };
 
     const warning = () => document.getElementById('admin-idle-warning');
@@ -238,7 +271,14 @@ const item =
     };
 
     const tick = () => {
+      if (!bar()) hadBar = false;
       if (!bar() || leaving) return;
+      // Just signed in on this tab: the old activity time means nothing.
+      if (!hadBar) {
+        hadBar = true;
+        lastActivity = Date.now();
+        writeShared(lastActivity);
+      }
       const remaining = latest() + idleMs() - Date.now();
       if (remaining <= 0) return leave();
       const el = warning();
@@ -269,7 +309,9 @@ const item =
       if (e.key === KEY) tick();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') tick();
+      if (document.visibilityState !== 'visible') return;
+      tick();
+      if (bar() && !leaving) ping();
     });
 
     writeShared(Date.now());

@@ -6,8 +6,13 @@
  * itself is shown as a fallback.
  *
  * Toolbar images upload to R2 through /api/admin/upload and are inserted by
- * URL (never base64). A "Edit raw HTML" toggle is there for power users and
- * keeps imported markup untouched unless the visual editor is actually used.
+ * URL (never base64). A second toolbar button inserts a picture already on
+ * the site through the shared <ImageLibraryDialog /> (render it once on the
+ * page; the button hides itself when it's absent). The toolbar sticks to the
+ * top of the viewport while the article scrolls, so it's always reachable.
+ * The video button uploads a clip or embeds a YouTube/Vimeo link.
+ * An "Edit raw HTML" toggle is there for power users and keeps imported
+ * markup untouched unless the visual editor is actually used.
  */
 interface Props {
   name: string;
@@ -69,6 +74,25 @@ const editorId = `rich-${name}`;
     border-radius: 0.75rem 0.75rem 0 0;
     background: #f9fafb;
     font-family: inherit;
+    /* Follows the editor down the page so the buttons stay in reach on a long
+       article. Sticky is scoped to .rich-editor, so it lets go once the
+       writing area scrolls past. */
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .rich-editor .ql-toolbar.ql-snow.is-stuck {
+    border-radius: 0;
+    box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.15);
+  }
+  /* The library button is ours, not Quill's: give it the same footprint. */
+  .rich-editor .ql-toolbar .ql-library svg {
+    width: 18px;
+    height: 18px;
+  }
+  .rich-editor .ql-toolbar .ql-library:hover svg,
+  .rich-editor .ql-toolbar .ql-library:focus svg {
+    color: #06c;
   }
   .rich-editor .ql-container.ql-snow {
     border: 1px solid rgb(209 213 219);
@@ -94,14 +118,114 @@ const editorId = `rich-${name}`;
     max-width: 100%;
     border-radius: 0.375rem;
   }
+  /* Keep in step with the matching rules in src/pages/[slug].astro so the
+     editor previews what the article page shows. */
+  .rich-editor .ql-editor .ql-align-center img {
+    margin-inline: auto;
+  }
+  .rich-editor .ql-editor .ql-align-right img {
+    margin-left: auto;
+    margin-right: 0;
+  }
+  .rich-editor .ql-editor img.ci-img-thumb {
+    width: 9.5rem;
+    height: auto;
+  }
+  .rich-editor .ql-editor img.ci-img-medium {
+    width: 20rem;
+    height: auto;
+  }
+  /* A captioned picture is a <figure> block: sized to a small picture so the
+     caption wraps beneath it, and aligned as a whole. The caption is edited
+     from the image toolbar, so a click anywhere on the figure selects it. */
   .rich-editor .ql-editor figure {
     margin: 0.75rem 0;
+    cursor: pointer;
+  }
+  .rich-editor .ql-editor figure:has(img.ci-img-thumb) {
+    width: 9.5rem;
+  }
+  .rich-editor .ql-editor figure:has(img.ci-img-medium) {
+    width: 20rem;
+    max-width: 100%;
+  }
+  .rich-editor .ql-editor figure.ql-align-center {
+    margin-inline: auto;
+  }
+  .rich-editor .ql-editor figure.ql-align-right {
+    margin-left: auto;
+    margin-right: 0;
   }
   .rich-editor .ql-editor figcaption {
-    margin-top: 0.25rem;
-    font-size: 0.8125rem;
+    margin-top: 0.4rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
     font-style: italic;
-    color: rgb(107 114 128);
+    color: rgb(75 85 99);
+  }
+  /* The caption box in the image toolbar, matching the alt text input. */
+  .rich-image-alt textarea {
+    display: block;
+    width: 18rem;
+    max-width: 60vw;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid rgb(209 213 219);
+    border-radius: 0.5rem;
+    font: inherit;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    resize: vertical;
+  }
+  .rich-image-alt textarea:focus {
+    outline: none;
+    border-color: var(--aw-color-primary, #2e7412);
+    box-shadow: 0 0 0 2px rgb(46 116 18 / 0.2);
+  }
+  /* Quill's link box, reworded for people who don't know what a URL is. */
+  .rich-editor .ql-snow .ql-tooltip {
+    z-index: 30;
+    border-radius: 0.5rem;
+  }
+  .rich-editor .ql-snow .ql-tooltip[data-mode='link']::before {
+    content: 'Link to:';
+  }
+  .rich-editor .ql-snow .ql-tooltip input[type='text'] {
+    width: 16rem;
+    max-width: 55vw;
+  }
+  .rich-editor .ql-snow .ql-tooltip::before {
+    content: 'Opens:';
+  }
+  .rich-editor .ql-snow .ql-tooltip a.ql-action::after {
+    content: 'Change';
+  }
+  .rich-editor .ql-snow .ql-tooltip.ql-editing a.ql-action::after {
+    content: 'Save link';
+  }
+  .rich-editor .ql-snow .ql-tooltip a.ql-remove::before {
+    content: 'Remove link';
+  }
+  .rich-editor .ql-snow .ql-tooltip .rich-link-newtab {
+    display: none;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: 0.75rem;
+    font-size: 0.8125rem;
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  .rich-editor .ql-snow .ql-tooltip.ql-editing[data-mode='link'] .rich-link-newtab {
+    display: inline-flex;
+  }
+  .rich-editor .ql-snow .ql-tooltip .rich-link-newtab input {
+    accent-color: var(--aw-color-primary, #2e7412);
+  }
+  /* On a phone the box would run off the side; let it wrap instead. */
+  @media (max-width: 40rem) {
+    .rich-editor .ql-snow .ql-tooltip.ql-editing {
+      white-space: normal;
+      max-width: calc(100vw - 3rem);
+    }
   }
   .rich-editor .ql-editor video,
   .rich-editor .ql-editor iframe {
@@ -113,10 +237,6 @@ const editorId = `rich-${name}`;
     margin: 0.75rem 0;
     background: #000;
     pointer-events: none;
-  }
-  .rich-editor .ql-editor .rich-image-selected {
-    outline: 3px solid var(--aw-color-primary, #2e7412);
-    outline-offset: 2px;
   }
   .rich-video-dialog {
     margin: auto;
@@ -175,7 +295,7 @@ const editorId = `rich-${name}`;
   }
 
   /* ── Floating toolbar for a clicked image ─────────────────────────────── */
-  .rich-editor .ql-editor img.rich-image-selected {
+  .rich-editor .ql-editor .rich-image-selected {
     outline: 3px solid var(--aw-color-primary, #2e7412);
     outline-offset: 2px;
   }
@@ -185,6 +305,9 @@ const editorId = `rich-${name}`;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    /* Never wider than the editor: on a phone the row wraps instead. */
+    max-width: calc(100% - 0.5rem);
+    box-sizing: border-box;
     padding: 0.375rem;
     border-radius: 0.75rem;
     background: #fff;
@@ -198,6 +321,7 @@ const editorId = `rich-${name}`;
   }
   .rich-image-tools-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.125rem;
   }
@@ -266,9 +390,21 @@ const editorId = `rich-${name}`;
 
 <script>
   import Quill from 'quill';
+  import { bindEditorContent } from '~/lib/editor-content';
+  import {
+    IMAGE_SIZES,
+    captionToText,
+    imageToFigure,
+    installClipboardMatchers,
+    normaliseLink,
+    registerEditorFormats,
+    replaceImageSource,
+    textToCaption,
+  } from '~/lib/editor-formats';
   import 'quill/dist/quill.snow.css';
+  import { openImageLibrary, hasImageLibrary, invalidateImageLibrary } from '~/lib/image-library';
   import { uploadImage, uploadVideo } from '~/lib/upload-client';
-  import { embedUrl, mediaValue } from '~/lib/quill-media';
+  import { embedUrl } from '~/lib/quill-media';
   import { VIDEO_RULES } from '~/lib/video';
 
   /** Open a file picker and resolve with the chosen image, if any. */
@@ -284,14 +420,20 @@ const editorId = `rich-${name}`;
     });
   }
 
+  /** Upload a photo, telling the editor if it fails. */
   async function insertableUrl(file: File): Promise<string | null> {
     try {
-      return await uploadImage(file);
+      const url = await uploadImage(file);
+      invalidateImageLibrary(); // so the new file shows in the library next time
+      return url;
     } catch (e) {
       alert((e as Error).message);
       return null;
     }
   }
+
+  // Picture sizes, captions and link targets: see src/lib/editor-formats.ts.
+  registerEditorFormats();
 
   function initRichEditors() {
     document.querySelectorAll<HTMLElement>('[data-rich-editor]:not([data-enhanced])').forEach((root) => {
@@ -306,7 +448,7 @@ const editorId = `rich-${name}`;
           ? [
               [{ header: [2, 3, false] }],
               ['bold', 'italic', 'underline', 'strike'],
-              ['link', 'image', 'video', 'blockquote'],
+              ['link', 'image', 'library', 'video', 'blockquote'],
               [{ list: 'ordered' }, { list: 'bullet' }],
               [{ align: [] }],
               ['clean'],
@@ -321,22 +463,50 @@ const editorId = `rich-${name}`;
           toolbar: {
             container: toolbar,
             handlers: {
-              video() {
-                openVideoDialog();
+              // Quill's own handler silently does nothing unless text is
+              // selected first, and removes the link if the caret is inside
+              // one. Here the button always opens the link box: with no
+              // selection the address itself becomes the link text.
+              link(value: boolean) {
+                const range = quill.getSelection(true);
+                if (!value && range.length > 0) {
+                  quill.format('link', false, 'user');
+                  return;
+                }
+                const current = (quill.getFormat(range) as { link?: string }).link;
+                const selected = range.length ? quill.getText(range).trim() : '';
+                // Pre-fill the box only with something that is already an
+                // address, never with ordinary selected words.
+                const preview = current ?? (/^(https?:\/\/|www\.)\S+$/i.test(selected) ? selected : '');
+                linkTooltip().edit('link', preview);
               },
               async image() {
+                // Take the caret position before the picker steals focus.
+                const range = quill.getSelection(true);
                 const file = await pickImage();
                 if (!file) return;
                 const url = await insertableUrl(file);
                 if (!url) return;
+                insertImageAt(range.index, url);
+              },
+              video() {
+                openVideoDialog();
+              },
+              async library() {
                 const range = quill.getSelection(true);
-                quill.insertEmbed(range.index, 'image', url, 'user');
-                quill.setSelection(range.index + 1);
+                const url = await openImageLibrary({ title: 'Insert an image', articleHtml: source.value });
+                if (!url) return;
+                insertImageAt(range.index, url);
               },
             },
           },
         },
       });
+
+      function insertImageAt(index: number, url: string) {
+        quill.insertEmbed(index, 'image', url, 'user');
+        quill.setSelection(index + 1);
+      }
 
       // ── Video ───────────────────────────────────────────────────────────
       /** Ask for a video file or a YouTube/Vimeo link and insert it. */
@@ -412,6 +582,154 @@ const editorId = `rich-${name}`;
         dialog.showModal();
       }
 
+      // ── Link box ────────────────────────────────────────────────────────
+      // Quill's snow tooltip, with its save step wrapped: the typed address is
+      // tidied up first, and with nothing selected the address is inserted as
+      // the link text. (Quill on its own would only arm a link for the next
+      // character typed, which looks exactly like the button doing nothing.)
+      type LinkTooltip = {
+        root: HTMLElement;
+        textbox: HTMLInputElement;
+        linkRange?: { index: number; length: number };
+        edit(mode?: string, preview?: string | null): void;
+        save(): void;
+        hide(): void;
+      };
+      const linkTooltip = () => (quill as unknown as { theme: { tooltip: LinkTooltip } }).theme.tooltip;
+      {
+        const tooltip = linkTooltip();
+        const quillEdit = tooltip.edit.bind(tooltip);
+        const quillSave = tooltip.save.bind(tooltip);
+        tooltip.textbox.setAttribute('data-link', 'Paste a web address, e.g. youtube.com/watch?v=…');
+
+        // "Open in a new tab" tickbox; the CSS shows it only while editing.
+        const newTabLabel = document.createElement('label');
+        newTabLabel.className = 'rich-link-newtab';
+        newTabLabel.innerHTML = '<input type="checkbox" /> Open in a new tab';
+        const newTab = newTabLabel.querySelector('input')!;
+        tooltip.root.insertBefore(newTabLabel, tooltip.root.querySelector('a.ql-action'));
+        newTab.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          tooltip.save();
+        });
+
+        tooltip.edit = (mode = 'link', preview = null) => {
+          quillEdit(mode, preview);
+          if (mode !== 'link') return;
+          // An existing link keeps its setting; a new one opens in a new tab.
+          const range = tooltip.linkRange ?? quill.getSelection();
+          const target = range?.length ? (quill.getFormat(range) as { target?: string }).target : undefined;
+          newTab.checked = target ? target === '_blank' : true;
+        };
+
+        tooltip.save = () => {
+          if (tooltip.root.getAttribute('data-mode') !== 'link') return quillSave();
+          const url = normaliseLink(tooltip.textbox.value);
+          if (!url) {
+            tooltip.hide();
+            return;
+          }
+          const target = newTab.checked ? '_blank' : '_self';
+          // Captured before Quill's save, which clears linkRange.
+          const range = tooltip.linkRange ?? quill.getSelection(true);
+          if (range.length === 0) {
+            quill.insertText(range.index, url, { link: url, target }, 'user');
+            quill.setSelection(range.index + url.length, 0, 'user');
+            // Carry on typing as plain text, not as more of the link.
+            quill.format('link', false, 'user');
+            tooltip.textbox.value = '';
+            tooltip.hide();
+            return;
+          }
+          tooltip.textbox.value = url;
+          quillSave();
+          quill.formatText(range.index, range.length, 'target', target, 'user');
+        };
+      }
+      // Keeps link targets when an article is opened; must run before
+      // bindEditorContent (below) loads it.
+      installClipboardMatchers(quill);
+
+      // Every toolbar button gets a hover tooltip and a spoken name: icons
+      // like the "Tx" for clear formatting mean little on their own.
+      const buttonNames: Record<string, string> = {
+        bold: 'Bold',
+        italic: 'Italic',
+        underline: 'Underline',
+        strike: 'Strikethrough',
+        link: 'Add a link to a web page or YouTube video',
+        blockquote: 'Quote',
+        'list:ordered': 'Numbered list',
+        'list:bullet': 'Bulleted list',
+        video: 'Add a video',
+        clean: 'Clear formatting (turns the selected text back into plain text)',
+      };
+      root.querySelectorAll<HTMLButtonElement>('.ql-toolbar button').forEach((button) => {
+        const format = [...button.classList].find((c) => c.startsWith('ql-'))?.slice(3);
+        const name = format && buttonNames[button.value ? `${format}:${button.value}` : format];
+        if (!name) return;
+        button.title = name;
+        button.setAttribute('aria-label', name);
+      });
+
+      // Quill builds an empty <button class="ql-library"> for our custom
+      // toolbar entry; give it an icon and a name. The upload button gets a
+      // name too so the two are told apart by tooltip and screen reader.
+      const toolbarEl = root.querySelector<HTMLElement>('.ql-toolbar');
+      const uploadBtn = toolbarEl?.querySelector<HTMLButtonElement>('button.ql-image');
+      const libraryBtn = toolbarEl?.querySelector<HTMLButtonElement>('button.ql-library');
+      if (uploadBtn) {
+        uploadBtn.title = 'Upload a photo';
+        uploadBtn.setAttribute('aria-label', 'Upload a photo');
+      }
+      if (libraryBtn) {
+        libraryBtn.title = 'Insert a photo from the image library';
+        libraryBtn.setAttribute('aria-label', 'Insert a photo from the image library');
+        // tabler:library-photo, drawn inline so it works inside Quill's toolbar.
+        libraryBtn.innerHTML =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M4 8h12a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z" />' +
+          '<path d="M6 8v-2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-2" />' +
+          '<path d="M2 18l4.5 -4.5a2.5 2.5 0 0 1 3.5 0l2 2a2.5 2.5 0 0 0 3.5 0l2.5 -2.5" />' +
+          '<path d="M13 13m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />' +
+          '</svg>';
+        if (!hasImageLibrary()) libraryBtn.hidden = true;
+      }
+
+      // The site header is itself sticky on admin pages, so the toolbar has
+      // to stick just beneath it rather than at the viewport edge. Measure the
+      // header (it changes height at the burger breakpoint) and flag the
+      // toolbar while it is pinned so the CSS can flatten its top corners.
+      if (toolbarEl) {
+        const stickyHeader = document.querySelector<HTMLElement>('header[data-aw-sticky-header]');
+        const headerBottom = () => {
+          // The admin bar is pinned above the header, which then pins below it.
+          const bar = document.getElementById('admin-bar')?.getBoundingClientRect().bottom ?? 0;
+          if (!stickyHeader) return Math.round(bar);
+          const box = stickyHeader.getBoundingClientRect();
+          // The header only counts while it is actually pinned.
+          return Math.round(box.top <= bar + 1 && box.bottom > bar ? box.bottom : bar);
+        };
+        let ticking = false;
+        const update = () => {
+          ticking = false;
+          const offset = headerBottom();
+          toolbarEl.style.top = `${offset}px`;
+          const box = toolbarEl.getBoundingClientRect();
+          const stuck = box.top <= offset + 1 && root.getBoundingClientRect().bottom > box.bottom;
+          toolbarEl.classList.toggle('is-stuck', stuck);
+        };
+        const schedule = () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(update);
+        };
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule);
+        update();
+      }
+
       // The toolbar dropdowns (heading level, alignment) ship without an
       // accessible name — axe aria-command-name, serious.
       root.querySelectorAll<HTMLElement>('.ql-picker').forEach((p) => {
@@ -425,133 +743,86 @@ const editorId = `rich-${name}`;
 
       // ── Image tools ─────────────────────────────────────────────────────
       // Clicking an image in the editor opens a small toolbar over it:
-      // replace the file, set its caption or alt text, align it, or remove it.
-      // Clicking a video offers Remove. Quill 2 ships
-      // no image UI at all, so without this an image can only be deleted by
-      // selecting it and pressing backspace.
+      // replace the file, set alt text or a caption, align or size it, or
+      // remove it. Quill 2 ships no image UI at all, so without this an image
+      // can only be deleted by selecting it and pressing backspace.
       const tools = document.createElement('div');
       tools.className = 'rich-image-tools';
       tools.hidden = true;
       tools.setAttribute('role', 'toolbar');
       tools.setAttribute('aria-label', 'Image options');
-      // The id comes off the wrapper's data attribute — this script is bundled
+      // The ids come off the wrapper's data attribute — this script is bundled
       // separately and can't see the component's frontmatter variables.
       const altId = `${root.dataset.editorId ?? 'rich'}-alt`;
+      const captionId = `${root.dataset.editorId ?? 'rich'}-caption`;
       tools.innerHTML = `
         <div class="rich-image-tools-row">
           <button type="button" data-img-act="replace">Replace</button>
-          <button type="button" data-img-act="caption" aria-expanded="false">Caption</button>
+          <button type="button" data-img-act="library">Choose existing</button>
           <button type="button" data-img-act="alt" aria-expanded="false">Alt text</button>
+          <button type="button" data-img-act="caption" aria-expanded="false">Caption</button>
           <span class="rich-image-tools-sep" aria-hidden="true"></span>
           <button type="button" data-img-align="" aria-label="Align left" title="Align left">Left</button>
           <button type="button" data-img-align="center" aria-label="Align centre" title="Align centre">Centre</button>
           <button type="button" data-img-align="right" aria-label="Align right" title="Align right">Right</button>
           <span class="rich-image-tools-sep" aria-hidden="true"></span>
+          <button type="button" data-img-size="thumb" title="Small, about the size of a postage stamp">Thumbnail</button>
+          <button type="button" data-img-size="medium" title="Medium, about half the column width">Medium</button>
+          <button type="button" data-img-size="" title="Full size">Full size</button>
+          <span class="rich-image-tools-sep" aria-hidden="true"></span>
           <button type="button" data-img-act="remove" class="is-danger">Remove</button>
         </div>
-        <div class="rich-image-alt" data-img-caption-panel hidden>
-          <div>
-            <label for="${altId}-caption">Photo caption</label>
-            <input id="${altId}-caption" type="text" data-img-caption-input placeholder="Shown under the photo" />
-          </div>
-          <button type="button" data-img-act="caption-save">Save</button>
-        </div>
-        <div class="rich-image-alt" data-img-alt-panel hidden>
+        <div class="rich-image-alt" data-img-panel="alt" hidden>
           <div>
             <label for="${altId}">Image description (alt text)</label>
             <input id="${altId}" type="text" data-img-alt-input placeholder="What the image shows" />
           </div>
           <button type="button" data-img-act="alt-save">Save</button>
+        </div>
+        <div class="rich-image-alt" data-img-panel="caption" hidden>
+          <div>
+            <label for="${captionId}">Caption, shown under the picture</label>
+            <textarea id="${captionId}" rows="2" data-img-caption-input placeholder="e.g. Volunteers at the launch. Photo by …"></textarea>
+          </div>
+          <button type="button" data-img-act="caption-save">Save</button>
         </div>`;
+      if (!hasImageLibrary()) tools.querySelector<HTMLButtonElement>('[data-img-act="library"]')!.hidden = true;
       root.appendChild(tools);
 
-      const altPanel = tools.querySelector<HTMLElement>('[data-img-alt-panel]')!;
-      const captionPanel = tools.querySelector<HTMLElement>('[data-img-caption-panel]')!;
-      const captionInput = tools.querySelector<HTMLInputElement>('[data-img-caption-input]')!;
-      const captionToggle = tools.querySelector<HTMLButtonElement>('[data-img-act="caption"]')!;
+      const altPanel = tools.querySelector<HTMLElement>('[data-img-panel="alt"]')!;
       const altInput = tools.querySelector<HTMLInputElement>('[data-img-alt-input]')!;
       const altToggle = tools.querySelector<HTMLButtonElement>('[data-img-act="alt"]')!;
+      const captionPanel = tools.querySelector<HTMLElement>('[data-img-panel="caption"]')!;
+      const captionInput = tools.querySelector<HTMLTextAreaElement>('[data-img-caption-input]')!;
+      const captionToggle = tools.querySelector<HTMLButtonElement>('[data-img-act="caption"]')!;
 
       /** The selected photo or video. */
       let selected: HTMLElement | null = null;
 
-      /** The editor's top-level block holding `el`. */
-      const blockOf = (el: HTMLElement): HTMLElement => {
-        let node = el;
-        while (node.parentElement && node.parentElement !== quill.root) node = node.parentElement;
-        return node;
+      /** A captioned picture is a <figure> block; an ordinary one is a bare <img>. */
+      const figureOf = (img: HTMLElement): HTMLElement | null => {
+        const figure = img.closest('figure');
+        return figure && quill.root.contains(figure) ? figure : null;
       };
-      /** Media that is its own block embed, as opposed to an inline image. */
-      const isEmbed = (el: HTMLElement) => ['FIGURE', 'VIDEO', 'IFRAME'].includes(blockOf(el).tagName);
+      /** The picture's current caption HTML ('' for none). */
+      const captionOf = (img: HTMLElement): string => figureOf(img)?.querySelector('figcaption')?.innerHTML ?? '';
 
-      const indexOfNode = (node: Node): number => {
-        // Quill.find maps a DOM node back to its blot; getIndex gives the
-        // blot's position in the document.
-        const blot = (Quill as unknown as { find(node: Node): unknown }).find(node);
+      /** Position in the document of an image's embed, or -1 if it's gone. */
+      const indexOfImage = (img: HTMLElement): number => {
+        // Quill.find maps a DOM node back to its blot (for a captioned picture
+        // that's the figure); getIndex gives the blot's position.
+        const blot = (Quill as unknown as { find(node: Node): unknown }).find(figureOf(img) ?? img);
         if (!blot) return -1;
         return (quill as unknown as { getIndex(b: unknown): number }).getIndex(blot);
       };
+      const indexOfSelected = (): number => (selected ? indexOfImage(selected) : -1);
 
-      /** Position in the document of the selected media's embed. */
-      const indexOfSelected = (): number =>
-        selected ? indexOfNode(isEmbed(selected) ? blockOf(selected) : selected) : -1;
-
-      /**
-       * Change a captioned photo. Edits a copy and swaps it in through the
-       * document model, so the submitted HTML and undo history stay right.
-       */
-      function editFigure(change: (figure: HTMLElement, img: HTMLImageElement) => void) {
-        if (!selected) return;
-        const block = blockOf(selected);
-        const position = [...block.querySelectorAll('img')].indexOf(selected as HTMLImageElement);
-        const copy = block.cloneNode(true) as HTMLElement;
-        const index = indexOfNode(block);
-        const img = copy.querySelectorAll('img')[position];
-        if (index < 0 || !img) return;
-        change(copy, img);
-        // The selection highlight is editor-only, so it must not be saved.
-        copy.querySelectorAll('.rich-image-selected').forEach((el) => el.classList.remove('rich-image-selected'));
-        quill.deleteText(index, 1, 'user');
-        quill.insertEmbed(index, 'figure', mediaValue(copy), 'user');
-        hideTools();
-      }
-
-      /** The caption element belonging to this photo, if it has one. */
-      const captionOf = (img: HTMLElement) => img.closest('figure')?.querySelector(':scope > figcaption') ?? null;
-
-      function setCaption(text: string) {
-        if (!selected) return;
-        if (blockOf(selected).tagName === 'FIGURE') {
-          // Untouched captions keep their formatting and links.
-          if (text === (captionOf(selected)?.textContent?.trim() ?? '')) return;
-          editFigure((_figure, img) => {
-            let caption = captionOf(img);
-            if (!text) return caption?.remove();
-            caption ??= img.closest('figure')!.appendChild(document.createElement('figcaption'));
-            caption.textContent = text;
-          });
-          return;
-        }
-        const index = indexOfSelected();
-        if (!text || index < 0) return;
-        // A plain photo becomes a captioned figure.
-        const formats = quill.getFormat(index, 1) as { align?: string; link?: string };
-        const figure = document.createElement('figure');
-        if (formats.align) figure.className = `ql-align-${formats.align}`;
-        const img = selected.cloneNode(true) as HTMLElement;
-        img.removeAttribute('class');
-        if (formats.link) {
-          const anchor = figure.appendChild(document.createElement('a'));
-          anchor.href = formats.link;
-          anchor.appendChild(img);
-        } else figure.appendChild(img);
-        figure.appendChild(document.createElement('figcaption')).textContent = text;
-        // A photo alone on its line would otherwise leave that line behind, empty.
-        const alone = (quill.getLine(index)[0]?.length() ?? 0) === 2;
-        quill.deleteText(index, 1, 'user');
-        quill.insertEmbed(index, 'figure', mediaValue(figure), 'user');
-        if (alone && index + 2 < quill.getLength()) quill.deleteText(index + 1, 1, 'user');
-        hideTools();
+      /** Close the alt text and caption panels. */
+      function closePanels() {
+        altPanel.hidden = true;
+        altToggle.setAttribute('aria-expanded', 'false');
+        captionPanel.hidden = true;
+        captionToggle.setAttribute('aria-expanded', 'false');
       }
 
       function hideTools() {
@@ -561,43 +832,52 @@ const editorId = `rich-${name}`;
         closePanels();
       }
 
-      function closePanels() {
-        altPanel.hidden = captionPanel.hidden = true;
-        altToggle.setAttribute('aria-expanded', 'false');
-        captionToggle.setAttribute('aria-expanded', 'false');
-      }
-
       function showTools(img: HTMLElement) {
-        if (selected && selected !== img) selected.classList.remove('rich-image-selected');
+        // Re-running for the same picture (after aligning it, or on scroll)
+        // only refreshes and re-seats the toolbar: an open panel, and anything
+        // typed in it, is left alone. On a phone, focusing a panel's text box
+        // scrolls the page, which would otherwise close the panel mid-word.
+        const newPicture = selected !== img;
+        if (selected && newPicture) selected.classList.remove('rich-image-selected');
         selected = img;
         img.classList.add('rich-image-selected');
         tools.hidden = false;
-        closePanels();
-        altInput.value = img.getAttribute('alt') ?? '';
-        captionInput.value = captionOf(img)?.textContent?.trim() ?? '';
+        if (newPicture) {
+          closePanels();
+          altInput.value = img.getAttribute('alt') ?? '';
+          captionInput.value = captionToText(captionOf(img));
+        }
         // Videos only get Remove.
         const isPhoto = img.tagName === 'IMG';
-        tools.querySelectorAll<HTMLElement>('button:not(.is-danger), .rich-image-tools-sep').forEach((el) => {
-          el.style.display = isPhoto || el.closest('.rich-image-alt') ? '' : 'none';
-        });
+        tools
+          .querySelectorAll<HTMLElement>('.rich-image-tools-row > :not(.is-danger)')
+          .forEach((el) => (el.style.display = isPhoto ? '' : 'none'));
 
         // Reflect the current alignment of the image's line.
         const index = indexOfSelected();
-        const align = isEmbed(img)
-          ? (blockOf(img).className.match(/ql-align-(center|right)/)?.[1] ?? '')
-          : index >= 0
-            ? ((quill.getFormat(index, 1) as { align?: string }).align ?? '')
-            : '';
+        const align = index >= 0 ? ((quill.getFormat(index, 1) as { align?: string }).align ?? '') : '';
         tools.querySelectorAll<HTMLButtonElement>('[data-img-align]').forEach((b) => {
           b.setAttribute('aria-pressed', String((b.dataset.imgAlign ?? '') === align));
         });
+        const size = IMAGE_SIZES.find((s) => img.classList.contains(`ci-img-${s}`)) ?? '';
+        tools.querySelectorAll<HTMLButtonElement>('[data-img-size]').forEach((b) => {
+          b.setAttribute('aria-pressed', String((b.dataset.imgSize ?? '') === size));
+        });
 
-        // Sit just above the image, clamped inside the editor box.
+        // Sit just above the image, clamped inside the editor box on both
+        // axes so it never runs off the right edge on a narrow screen.
         const imgBox = img.getBoundingClientRect();
         const rootBox = root.getBoundingClientRect();
-        const top = imgBox.top - rootBox.top - tools.offsetHeight - 8;
-        tools.style.top = `${Math.max(4, top)}px`;
-        tools.style.left = `${Math.max(4, imgBox.left - rootBox.left)}px`;
+        const maxLeft = Math.max(4, rootBox.width - tools.offsetWidth - 4);
+        // Above the picture, unless that has scrolled out of sight (a tall
+        // photo): then just below the pinned editor toolbar, while any of the
+        // picture is still showing.
+        const pinned = root.querySelector('.ql-toolbar')?.getBoundingClientRect();
+        const visibleTop = Math.max(0, pinned?.bottom ?? 0) + 8;
+        let top = imgBox.top - tools.offsetHeight - 8;
+        if (top < visibleTop && imgBox.bottom > visibleTop) top = visibleTop;
+        tools.style.top = `${Math.max(4, top - rootBox.top)}px`;
+        tools.style.left = `${Math.min(maxLeft, Math.max(4, imgBox.left - rootBox.left))}px`;
       }
 
       quill.root.addEventListener('click', (event) => {
@@ -612,15 +892,20 @@ const editorId = `rich-${name}`;
             event.clientY <= box.bottom
           );
         });
-        if (target.tagName === 'IMG') showTools(target);
-        else if (video) showTools(video);
+        // Clicking a caption selects its picture too.
+        const img = target.tagName === 'IMG' ? target : target.closest('figure')?.querySelector<HTMLElement>('img');
+        const media = img ?? video;
+        if (media) showTools(media);
         else hideTools();
       });
 
-      // Any click outside the editor and its toolbar dismisses the tools.
+      // Any click outside the editor and its toolbar dismisses the tools,
+      // except inside the image-library dialog, which the tools opened.
       document.addEventListener('click', (event) => {
         const target = event.target as Node;
-        if (!tools.hidden && !tools.contains(target) && !quill.root.contains(target)) hideTools();
+        if (tools.hidden || tools.contains(target) || quill.root.contains(target)) return;
+        if (document.querySelector('dialog[data-image-library]')?.contains(target)) return;
+        hideTools();
       });
       // Typing or scrolling would leave the toolbar stranded beside the image.
       quill.on('text-change', (_d, _o, source) => {
@@ -634,13 +919,6 @@ const editorId = `rich-${name}`;
 
         const align = button.dataset.imgAlign;
         if (align !== undefined) {
-          if (isEmbed(selected)) {
-            editFigure((figure) => {
-              figure.classList.remove('ql-align-center', 'ql-align-right', 'aligncenter', 'alignleft', 'alignright');
-              if (align) figure.classList.add(`ql-align-${align}`);
-            });
-            return;
-          }
           const index = indexOfSelected();
           if (index >= 0) {
             // Alignment belongs to the line holding the image.
@@ -650,57 +928,57 @@ const editorId = `rich-${name}`;
           return;
         }
 
+        const size = button.dataset.imgSize;
+        if (size !== undefined) {
+          const index = indexOfSelected();
+          if (index >= 0) {
+            quill.formatText(index, 1, 'imagesize', size || false, 'user');
+            // The image changed height, so re-seat the toolbar above it.
+            showTools(selected);
+          }
+          return;
+        }
+
         switch (button.dataset.imgAct) {
-          case 'replace': {
-            const file = await pickImage();
-            if (!file || !selected) return;
-            const url = await insertableUrl(file);
-            if (!url || !selected) return;
-            if (isEmbed(selected)) {
-              editFigure((_figure, img) => {
-                img.src = url;
-                ['srcset', 'sizes', 'width', 'height'].forEach((name) => img.removeAttribute(name));
+          case 'replace':
+          case 'library': {
+            // Hold on to the image: the selection can be cleared while the
+            // picker or dialog is open, but the swap must still land on it.
+            const img = selected;
+            let url: string | null;
+            if (button.dataset.imgAct === 'replace') {
+              const file = await pickImage();
+              if (!file) return;
+              url = await insertableUrl(file);
+            } else {
+              url = await openImageLibrary({
+                title: 'Replace with an existing image',
+                current: img.getAttribute('src') ?? '',
+                articleHtml: source.value,
               });
-              return;
             }
-            const index = indexOfSelected();
+            if (!url) return;
+            const index = indexOfImage(img);
             if (index < 0) return;
-            const alt = selected.getAttribute('alt') ?? '';
             // Swap through the document model, not the DOM, or the delta and
-            // the submitted HTML would drift apart.
-            quill.deleteText(index, 1, 'user');
-            quill.insertEmbed(index, 'image', url, 'user');
-            if (alt) quill.formatText(index, 1, 'alt', alt, 'user');
+            // the submitted HTML would drift apart. Keeps the description,
+            // caption, size, link and alignment.
+            replaceImageSource(quill, index, url);
             hideTools();
             break;
           }
+          case 'alt':
           case 'caption': {
-            const open = captionPanel.hidden;
+            const alt = button.dataset.imgAct === 'alt';
+            const panel = alt ? altPanel : captionPanel;
+            const open = panel.hidden;
             closePanels();
-            captionPanel.hidden = !open;
-            captionToggle.setAttribute('aria-expanded', String(open));
-            if (open) captionInput.focus();
-            break;
-          }
-          case 'caption-save': {
-            setCaption(captionInput.value.trim());
-            closePanels();
-            break;
-          }
-          case 'alt': {
-            const open = altPanel.hidden;
-            closePanels();
-            altPanel.hidden = !open;
-            altToggle.setAttribute('aria-expanded', String(open));
-            if (open) altInput.focus();
+            panel.hidden = !open;
+            button.setAttribute('aria-expanded', String(open));
+            if (open) (alt ? altInput : captionInput).focus();
             break;
           }
           case 'alt-save': {
-            if (isEmbed(selected)) {
-              const value = altInput.value.trim();
-              editFigure((_figure, img) => img.setAttribute('alt', value));
-              break;
-            }
             const index = indexOfSelected();
             if (index >= 0) {
               const value = altInput.value.trim();
@@ -708,8 +986,31 @@ const editorId = `rich-${name}`;
               quill.formatText(index, 1, 'alt', value || '', 'user');
               if (selected) selected.setAttribute('alt', value);
             }
-            altPanel.hidden = true;
-            altToggle.setAttribute('aria-expanded', 'false');
+            closePanels();
+            break;
+          }
+          case 'caption-save': {
+            const img = selected;
+            const index = indexOfImage(img);
+            const text = captionInput.value.replace(/\s+/g, ' ').trim();
+            closePanels();
+            if (index < 0) break;
+            if (figureOf(img)) {
+              // Unchanged words keep the caption's existing italics and links;
+              // an emptied box removes the caption.
+              const current = captionOf(img);
+              if (text !== captionToText(current)) {
+                quill.formatText(index, 1, 'caption', text ? textToCaption(text) : false, 'user');
+              }
+              showTools(img);
+            } else if (text) {
+              // An ordinary picture becomes a captioned one (a figure block).
+              const at = imageToFigure(quill, index, textToCaption(text));
+              const line = at >= 0 ? (quill.getLine(at)[0] as { domNode?: HTMLElement } | null) : null;
+              const figureImg = line?.domNode?.querySelector('img');
+              if (figureImg) showTools(figureImg);
+              else hideTools();
+            }
             break;
           }
           case 'remove': {
@@ -721,36 +1022,18 @@ const editorId = `rich-${name}`;
         }
       });
 
-      captionInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
+      // Enter saves in either panel. A caption is one paragraph, so there's
+      // no need for new lines in it.
+      const saveOnEnter = (field: HTMLElement, action: string) =>
+        field.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
           event.preventDefault();
-          tools.querySelector<HTMLButtonElement>('[data-img-act="caption-save"]')?.click();
-        }
-      });
+          tools.querySelector<HTMLButtonElement>(`[data-img-act="${action}"]`)?.click();
+        });
+      saveOnEnter(altInput, 'alt-save');
+      saveOnEnter(captionInput, 'caption-save');
 
-      altInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          tools.querySelector<HTMLButtonElement>('[data-img-act="alt-save"]')?.click();
-        }
-      });
-
-      // Seed the editor with the stored HTML and keep the textarea in sync
-      // (it is what the form actually submits).
-      const seed = source.value.trim();
-      if (seed) {
-        const delta = quill.clipboard.convert({ html: seed });
-        quill.setContents(delta, 'silent');
-      }
-      const sync = () => {
-        // Quill's getSemanticHTML() escapes every space as &nbsp;. Saved as-is,
-        // each paragraph becomes one unbreakable string and runs off the page
-        // when it renders, so put ordinary spaces back.
-        const html = quill.getSemanticHTML().replace(/&nbsp;|\u00a0/g, ' ');
-        source.value = html === '<p></p>' ? '' : html;
-      };
-      quill.on('text-change', sync);
-      sync();
+      const contentBinding = bindEditorContent(quill, source);
 
       // The visible textarea is replaced by Quill; keep it in the form but
       // out of view (except in raw mode).
@@ -760,8 +1043,12 @@ const editorId = `rich-${name}`;
       toggle.classList.remove('hidden');
 
       let raw = false;
+      source.addEventListener('ci:content-replaced', () => {
+        if (!raw) contentBinding.setRaw(false);
+      });
       toggle.addEventListener('click', () => {
         raw = !raw;
+        contentBinding.setRaw(raw);
         root.classList.toggle('is-raw', raw);
         toggle.setAttribute('aria-pressed', String(raw));
         toggle.textContent = raw ? 'Back to visual editor' : 'Edit raw HTML';
@@ -769,9 +1056,6 @@ const editorId = `rich-${name}`;
           source.classList.remove('hidden');
           source.focus();
         } else {
-          const delta = quill.clipboard.convert({ html: source.value });
-          quill.setContents(delta, 'silent');
-          sync();
           source.classList.add('hidden');
         }
       });

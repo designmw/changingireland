@@ -55,12 +55,12 @@ const SESSION_DAYS = 30;
 /**
  * Idle sign-out. A session's `expires_at` is a sliding deadline: it starts at
  * now + IDLE_MINUTES and is pushed forward on every authenticated request, so
- * a session dies after an hour with no activity. The browser half (AdminBar's
+ * a session dies after four hours with no activity. The browser half (AdminBar's
  * idle watcher) pings while the editor is typing or moving the mouse, so a long
  * edit with no page loads doesn't count as idle, and redirects to logout once
- * the hour is up. SESSION_DAYS stays as the cookie lifetime only.
+ * that time is up. SESSION_DAYS stays as the cookie lifetime only.
  */
-export const IDLE_MINUTES = 60;
+export const IDLE_MINUTES = 240;
 const IDLE_MS = IDLE_MINUTES * 60_000;
 /** Only rewrite expires_at once it has drifted this far, to keep D1 writes down. */
 const BUMP_EVERY_MS = 60_000;
@@ -166,17 +166,27 @@ export async function getSessionUser(db: D1Database, sessionId: string): Promise
     )
     .bind(sessionId)
     .first<User & { expires_at: number }>();
-  if (!row) return null;
+  // Reasons are logged (no names or emails) so an unexpected sign-out can be traced.
+  if (!row) {
+    console.log('session rejected: not found');
+    return null;
+  }
   const now = Date.now();
   if (row.expires_at < now) {
+    console.log(`session rejected: expired, user ${row.id}, ${Math.round((now - row.expires_at) / 60_000)} min ago`);
     await db.prepare('DELETE FROM sessions WHERE id = ?').bind(sessionId).run();
     return null;
   }
   // Slide the idle deadline forward. Sessions created before idle sign-out
-  // existed carry a 30-day expiry; this clamps them down to an hour too.
+  // existed carry a 30-day expiry; this clamps them down too.
   const target = now + IDLE_MS;
   if (Math.abs(target - row.expires_at) > BUMP_EVERY_MS) {
-    await db.prepare('UPDATE sessions SET expires_at = ? WHERE id = ?').bind(target, sessionId).run();
+    // A failed write mustn't sign out someone whose session is still valid.
+    try {
+      await db.prepare('UPDATE sessions SET expires_at = ? WHERE id = ?').bind(target, sessionId).run();
+    } catch (e) {
+      console.error('session extend failed', e instanceof Error ? e.message : e);
+    }
   }
   return { id: row.id, email: row.email, username: row.username, first_name: row.first_name, last_name: row.last_name };
 }

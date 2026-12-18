@@ -1,8 +1,7 @@
 /**
- * Quill formats for the media it can't hold natively: captioned <figure>s,
- * uploaded <video> files, and <iframe> embeds. Without these, opening an
- * article in the visual editor flattens captions into body text, drops video,
- * and turns YouTube embeds into plain links.
+ * Quill formats for video: uploaded <video> files and <iframe> embeds. Without
+ * these, opening an article in the visual editor drops video and turns YouTube
+ * embeds into plain links. (Captioned pictures: see editor-formats.ts.)
  *
  * Each is a single block embed that keeps its own markup. The server sanitiser
  * (src/lib/sanitize.ts) still decides what is actually saved.
@@ -62,7 +61,6 @@ function define(blotName: string, tagName: string) {
   Quill.register(`formats/${blotName}`, MediaBlot as never, true);
 }
 
-define('figure', 'FIGURE');
 define('videofile', 'VIDEO');
 define('video', 'IFRAME');
 

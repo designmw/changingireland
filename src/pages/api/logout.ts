@@ -10,6 +10,7 @@ import { getDb, getSessionId, destroySession, clearSessionCookies, safePath } fr
  */
 export const POST: APIRoute = async ({ cookies, redirect, url }) => {
   const sessionId = getSessionId(cookies);
+  console.log(`logout: ${url.searchParams.get('reason') === 'idle' ? 'idle' : 'button'}`);
   if (sessionId) {
     try {
       const db = await getDb();

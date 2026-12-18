@@ -37,6 +37,8 @@
   // Off: the *.workers.dev URL was a second public copy of the whole site
   // (admin and login included) outside the custom domain's zone settings.
   "workers_dev": false,
+  // Keeps Worker logs, so sign-outs and errors can be traced afterwards.
+  "observability": { "enabled": true },
   // Posts, users/sessions, and magazines all live in D1 so the editors can
   // publish from /admin without a rebuild (same system as the iscphm site,
   // with its own database).

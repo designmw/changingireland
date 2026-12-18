@@ -6,7 +6,7 @@ import ToggleMenu from '~/components/common/ToggleMenu.astro';
 
 import { getHomePermalink, trimSlash } from '~/utils/permalinks';
 import { getDb } from '~/lib/auth';
-import { getTaxonomyCounts, getPublishedPosts, type PostRow } from '~/lib/posts';
+import { getCachedTaxonomyCounts, getPublishedPosts, type PostSummary } from '~/lib/posts';
 import { hiddenNavCategories } from '~/navigation';
 import { getAllMagazines, type MagazineRow } from '~/lib/magazines';
 
@@ -53,7 +53,7 @@ const todayShort = new Date().toLocaleDateString('en-IE', {
 // Mega-menu content, straight from D1 (best-effort: with no database the
 // panels fall back to the plain link lists).
 let megaCategories: { slug: string; title: string; count: number }[] = [];
-let megaPosts: PostRow[] = [];
+let megaPosts: PostSummary[] = [];
 let megaMagazines: MagazineRow[] = [];
 try {
   const db = await getDb();
@@ -63,9 +63,11 @@ try {
     // whatever happened to rank top-12 into the nav, which is how "Activism &
     // Volunteering", "Equality & Rights", "Harry's Diary" and "Funding
     // Programmes" appeared in a menu that is meant to mirror the WordPress one.
-    megaCategories = (await getTaxonomyCounts(db, 'categories')).filter((c) => !hiddenNavCategories.has(c.slug));
+    // The header renders on every page, so these must be cheap: cached counts
+    // (one settings row) and index-limited lookups, never a table scan.
+    megaCategories = (await getCachedTaxonomyCounts(db, 'categories')).filter((c) => !hiddenNavCategories.has(c.slug));
     megaPosts = await getPublishedPosts(db, 2);
-    megaMagazines = (await getAllMagazines(db)).slice(0, 4);
+    megaMagazines = await getAllMagazines(db, 4);
   }
 } catch {
   // migrations not applied yet — keep the simple menus
@@ -128,7 +130,7 @@ const megaLinkClass =
   <div
     class:list={[
       'relative text-default py-3 px-3 min-[90rem]:px-6 mx-auto w-full min-[90rem]:flex min-[90rem]:items-center min-[90rem]:justify-center',
-      { 'max-w-7xl': !isFullWidth },
+      { 'max-w-7xl min-[90rem]:max-w-none': !isFullWidth },
     ]}
   >
     {
@@ -140,7 +142,9 @@ const megaLinkClass =
       <a class="flex items-center shrink-0" href={getHomePermalink()}>
         <Logo class="w-36" />
       </a>
-      <div class="flex flex-col items-center max-[26.25rem]:order-last max-[26.25rem]:basis-full max-[26.25rem]:flex-row max-[26.25rem]:justify-between">
+      <div
+        class="flex flex-col items-center max-[26.25rem]:order-last max-[26.25rem]:basis-full max-[26.25rem]:flex-row max-[26.25rem]:justify-between"
+      >
         <ul class="flex items-center justify-center gap-0.5 list-none m-0 p-0 max-[26.25rem]:order-last">
           {
             socials.map((s) => (
@@ -179,11 +183,11 @@ const megaLinkClass =
 
     <nav
       id="header-nav"
-      class="items-center w-full min-[90rem]:w-auto hidden min-[90rem]:flex text-default overflow-y-auto overflow-x-hidden min-[90rem]:overflow-visible min-[90rem]:justify-self-center"
+      class="items-center min-w-0 w-full min-[90rem]:w-auto hidden min-[90rem]:flex text-default overflow-y-auto overflow-x-hidden min-[90rem]:overflow-visible min-[90rem]:justify-self-center"
       aria-label="Main navigation"
     >
       <ul
-        class="flex flex-col min-[90rem]:flex-row min-[90rem]:self-center w-full min-[90rem]:w-auto text-xl min-[90rem]:text-[0.8125rem] tracking-[0.01rem] font-semibold min-[90rem]:justify-center"
+        class="flex flex-col min-[90rem]:flex-row min-[90rem]:flex-wrap min-[90rem]:self-center w-full min-[90rem]:w-auto text-xl min-[90rem]:text-[0.8125rem] tracking-[0.01rem] font-semibold min-[90rem]:justify-center"
       >
         {
           links.map(({ text, href, links: subLinks, mega }, index) => (
@@ -195,7 +199,7 @@ const megaLinkClass =
                     {href ? (
                       <a
                         class:list={[
-                          'hover:text-link dark:hover:text-white px-2 py-3 flex items-center whitespace-nowrap',
+                          'hover:text-link dark:hover:text-white px-2 min-[90rem]:px-1 py-3 flex items-center whitespace-nowrap',
                           { 'aw-link-active': href === currentPath },
                         ]}
                         href={href}
@@ -203,7 +207,7 @@ const megaLinkClass =
                         {text}
                       </a>
                     ) : (
-                      <span class="px-2 py-3 flex items-center whitespace-nowrap">{text}</span>
+                      <span class="px-2 min-[90rem]:px-1 py-3 flex items-center whitespace-nowrap">{text}</span>
                     )}
                     <button
                       type="button"
@@ -376,7 +380,7 @@ const megaLinkClass =
               ) : (
                 <a
                   class:list={[
-                    'hover:text-link dark:hover:text-white px-2 py-3 flex items-center whitespace-nowrap',
+                    'hover:text-link dark:hover:text-white px-2 min-[90rem]:px-1 py-3 flex items-center whitespace-nowrap',
                     { 'aw-link-active': href === currentPath },
                   ]}
                   href={href}
